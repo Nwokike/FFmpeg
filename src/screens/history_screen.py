@@ -12,7 +12,7 @@ from core.constants import op_title
 from core.notify import ERROR, show_snack
 from core.state import use_app_state
 from core.styles import section_header
-from core.theme import ACCENT_RED, is_dark_mode
+from core.theme import ACCENT_RED, ON_ACCENT, is_dark_mode
 from core.tokens import RADIUS_MD, SPACE_LG, SPACE_MD, SPACE_SM
 from state.controller_ctx import use_controller
 
@@ -105,7 +105,7 @@ def HistoryScreen() -> ft.Control:
             content=card,
             background=ft.Container(
                 content=ft.Row(
-                    [ft.Icon(ft.Icons.DELETE_OUTLINE_ROUNDED, color="#FFFFFF", size=24)],
+                    [ft.Icon(ft.Icons.DELETE_OUTLINE_ROUNDED, color=ON_ACCENT, size=24)],
                     alignment=ft.MainAxisAlignment.START,
                 ),
                 # padding lives on Container — ft.Row has NO padding kwarg
@@ -117,7 +117,7 @@ def HistoryScreen() -> ft.Control:
             ),
             secondary_background=ft.Container(
                 content=ft.Row(
-                    [ft.Icon(ft.Icons.DELETE_OUTLINE_ROUNDED, color="#FFFFFF", size=24)],
+                    [ft.Icon(ft.Icons.DELETE_OUTLINE_ROUNDED, color=ON_ACCENT, size=24)],
                     alignment=ft.MainAxisAlignment.END,
                 ),
                 padding=ft.Padding.only(right=SPACE_LG),

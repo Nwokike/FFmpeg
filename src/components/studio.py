@@ -21,6 +21,7 @@ from core.theme import (
     BORDER_LIGHT,
     KIRI_DARK_2,
     PRIMARY,
+    SURFACE_LIGHT,
     TEXT_MUTED_DARK,
     TEXT_MUTED_LIGHT,
 )
@@ -213,7 +214,7 @@ def media_summary_card(
     key: str | None = None,
 ) -> ft.Control:
     """The loaded file at a glance: poster, name, duration/size/codec chips."""
-    bg = KIRI_DARK_2 if is_dark else "#FFFFFF"
+    bg = KIRI_DARK_2 if is_dark else SURFACE_LIGHT
     border = BORDER_DARK if is_dark else BORDER_LIGHT
     name = Path(path).name if path else "No media selected"
     chips: list[ft.Control] = []

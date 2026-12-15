@@ -19,6 +19,7 @@ from core.theme import (
     BORDER_LIGHT,
     KIRI_DARK_2,
     PRIMARY,
+    SURFACE_LIGHT,
     TEXT_MUTED_DARK,
     TEXT_MUTED_LIGHT,
 )
@@ -82,7 +83,7 @@ def build_sidebar(
 ) -> ft.Container:
     """Expanded chrome: full labelled sidebar <-> collapsed rail."""
     border = BORDER_DARK if is_dark else BORDER_LIGHT
-    bg = KIRI_DARK_2 if is_dark else "#FFFFFF"
+    bg = KIRI_DARK_2 if is_dark else SURFACE_LIGHT
     muted = TEXT_MUTED_DARK if is_dark else TEXT_MUTED_LIGHT
 
     rows: list[ft.Control] = []
