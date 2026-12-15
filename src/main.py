@@ -59,22 +59,25 @@ logger = logging.getLogger(__name__)
 # ── worker-process containment (Phase 3 step 5) ─────────────────────────────
 # Jobs may run in a forked child so a native crash (segfault in libavcodec)
 # cannot kill the app. POSIX fork only; thread fallback everywhere else.
-# Off by default — the in-thread path stays the release behavior until the
-# isolated path has its own regression net (tests/test_job_process.py).
-JOB_PROCESS_ISOLATION = False
+# The in-thread path is the default release behavior; _execute_isolated is
+# covered by tests/test_job_process.py.
 
 _PROGRESS_QUEUE: Queue[tuple[Job | None, float, str]] = Queue(maxsize=1)
+# main() installs its per-session queue here so worker progress reaches the
+# drainer; isolation tests calling the worker directly use the module queue.
+_PROGRESS_SINK: Queue[tuple[Job | None, float, str]] | None = None
 
 
 def _emit_progress(job: Job, pct: float, message: str) -> None:
     item = (job, pct, message)
+    target = _PROGRESS_SINK or _PROGRESS_QUEUE
     try:
-        _PROGRESS_QUEUE.put_nowait(item)
+        target.put_nowait(item)
     except Full:
         with contextlib.suppress(Empty):
-            _PROGRESS_QUEUE.get_nowait()
+            target.get_nowait()
         with contextlib.suppress(Full):
-            _PROGRESS_QUEUE.put_nowait(item)
+            target.put_nowait(item)
 
 
 def _apply_run_fields(
@@ -674,6 +677,8 @@ async def main(page: ft.Page) -> None:
     # worker thread, so progress is coalesced here and applied inside a
     # coroutine that owns the page context.
     _progress_events: Queue[tuple[Job | None, float, str]] = Queue(maxsize=1)
+    global _PROGRESS_SINK
+    _PROGRESS_SINK = _progress_events
 
     def _schedule_ui(coro, *args) -> None:
         try:
@@ -1230,13 +1235,7 @@ def _execute_isolated(thread_runner, job: Job, cancel_evt: threading.Event) -> N
                     child_error = str(msg[1])
                     continue
                 if isinstance(msg, tuple) and len(msg) == 2:
-                    try:
-                        _PROGRESS_QUEUE.put_nowait((job, float(msg[0]), str(msg[1])))
-                    except Full:
-                        with contextlib.suppress(Empty):
-                            _PROGRESS_QUEUE.get_nowait()
-                        with contextlib.suppress(Full):
-                            _PROGRESS_QUEUE.put_nowait((job, float(msg[0]), str(msg[1])))
+                    _emit_progress(job, float(msg[0]), str(msg[1]))
             if proc.exitcode is not None:
                 while recv.poll(0):
                     try:
@@ -1276,15 +1275,6 @@ def _execute_isolated(thread_runner, job: Job, cancel_evt: threading.Event) -> N
         )
         return
     _apply_run_fields(job, cancel_evt)
-
-
-def _isolated_runner_factory(thread_runner):
-    """Queue-runner that wraps the in-thread runner in process isolation."""
-
-    def _runner(job: Job, cancel_evt: threading.Event) -> None:
-        _execute_isolated(thread_runner, job, cancel_evt)
-
-    return _runner
 
 
 if __name__ == "__main__":

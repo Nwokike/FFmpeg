@@ -328,7 +328,7 @@ def ExtractScreen() -> ft.Control:
                         ("subtitles", "Subtitles", "This file carries no subtitle streams"),
                     )
                 ],
-                value=mode,
+                value=active_mode,
                 on_change=set_mode,
                 disabled_values=[
                     k for k in ("audio", "frames", "gif", "subtitles") if not mode_ok[k]

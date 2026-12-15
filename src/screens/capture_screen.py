@@ -163,6 +163,25 @@ def CaptureScreen() -> ft.Control:
     mic_out_ref = ft.use_ref(None)
     mic_codec_ref = ft.use_ref("pcm16")
     mic_preset_ref = ft.use_ref("studio")
+    preview_player_ref = ft.use_ref(None)
+
+    def _drop_preview_player():
+        """Detach the take-preview Audio service and return it for release."""
+        player = preview_player_ref.current
+        preview_player_ref.current = None
+        with contextlib.suppress(Exception):
+            set_preview_playing(False)
+        if player is None:
+            return None
+        with contextlib.suppress(ValueError):
+            page.services.remove(player)
+        return player
+
+    def _schedule_preview_release() -> None:
+        player = _drop_preview_player()
+        if player is not None:
+            with contextlib.suppress(Exception):
+                page.run_task(player.release)
 
     # ── Unmount: stop ticker + release mic/camera — the effect body captured
     # the FIRST render, so live state must be read from refs, never closures.
@@ -196,6 +215,10 @@ def CaptureScreen() -> ft.Control:
             camera_inited_ref.current = False
             camera_audio_mode_ref.current = None
             camera_ref.current = None
+            player = _drop_preview_player()
+            if player is not None:
+                with contextlib.suppress(Exception):
+                    await player.release()
 
         page.run_task(_teardown)
 
@@ -626,6 +649,10 @@ def CaptureScreen() -> ft.Control:
             return
         app_state.current_media_path = path
         app_state.current_media_info = info
+        old_player = _drop_preview_player()
+        if old_player is not None:
+            with contextlib.suppress(Exception):
+                await old_player.release()
         set_captured_path(path)
         set_captured_info(info)
         # If a tool sent us here, return the take to that tool rather than
@@ -1028,8 +1055,6 @@ def CaptureScreen() -> ft.Control:
 
     # ── After-capture actions ───────────────────────────────────────────────
 
-    preview_player_ref = ft.use_ref(None)
-
     def _toggle_take_preview() -> None:
         """Play/stop the captured take inline (mic audio only).
 
@@ -1067,6 +1092,7 @@ def CaptureScreen() -> ft.Control:
             return
         if not _kind_gate(tool, captured_info.kind):
             return
+        _schedule_preview_release()
         app_state.current_media_path = captured_path
         app_state.current_media_info = captured_info
         ctrl.navigate(tool)
@@ -1081,6 +1107,7 @@ def CaptureScreen() -> ft.Control:
             show_snack(page, "Couldn't save the capture", bgcolor=ERROR)
 
     def _retake() -> None:
+        _schedule_preview_release()
         set_captured_path(None)
         set_captured_info(None)
         set_elapsed(0)

@@ -75,10 +75,22 @@ def section_header(
 def status_badge(
     text: str,
     text_color: str = PRIMARY,
-    bg_color: str = PRIMARY_CONTAINER_DARK,
+    bg_color: str | None = None,
     icon: ft.IconData | None = None,
+    is_dark: bool | None = None,
 ) -> ft.Container:
-    """Pill badge for status indicators (e.g. Success, Pending, Codec name)."""
+    """Pill badge for status indicators (theme-aware container default)."""
+    if bg_color is None:
+        if is_dark is None:
+            try:
+                from core.theme import is_dark_mode
+
+                is_dark = is_dark_mode(None)
+            except Exception:
+                is_dark = True
+        from core.theme import PRIMARY_CONTAINER_LIGHT
+
+        bg_color = PRIMARY_CONTAINER_DARK if is_dark else PRIMARY_CONTAINER_LIGHT
     return ft.Container(
         content=ft.Row(
             controls=[

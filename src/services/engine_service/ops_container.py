@@ -294,7 +294,7 @@ def _concat_reencode(
     """
     first = infos[0]
     fv = first.video_stream
-    fa = first.audio_stream
+    fa = next((info.audio_stream for info in infos if info.audio_stream is not None), None)
     if fv is None:
         raise ValueError("The first file has no video stream to join")
 
@@ -302,29 +302,31 @@ def _concat_reencode(
     out_w = max(2, (fv.width or 640) // 2 * 2)
     out_h = max(2, (fv.height or 360) // 2 * 2)
     chosen_v = _resolve_or_raw(video_codec, "video") if video_codec else _pick_video_encoder()
-    job = Job(
-        output_path=output_path,
-        inputs=[InputSpec(path=path) for path in paths],
-        streams=[
-            StreamSpec(
-                kind="video",
-                codec=chosen_v,
-                fps=out_fps,
-                scale_width=out_w,
-                scale_height=out_h,
-                pts_policy="encoder",
-                encoder_options=_supported_encoder_options(
-                    chosen_v, {"crf": "23", "preset": "fast"}
-                ),
-            ),
+    streams = [
+        StreamSpec(
+            kind="video",
+            codec=chosen_v,
+            fps=out_fps,
+            scale_width=out_w,
+            scale_height=out_h,
+            pts_policy="encoder",
+            encoder_options=_supported_encoder_options(chosen_v, {"crf": "23", "preset": "fast"}),
+        ),
+    ]
+    if fa is not None:
+        streams.append(
             StreamSpec(
                 kind="audio",
                 codec="aac",
-                sample_rate=int(fa.sample_rate) if fa and fa.sample_rate else None,
-                layout="stereo" if (fa and (fa.channels or 2) >= 2) else "mono",
+                sample_rate=int(fa.sample_rate) if fa.sample_rate else None,
+                layout="stereo" if (fa.channels or 2) >= 2 else "mono",
                 pts_policy="encoder",
-            ),
-        ],
+            )
+        )
+    job = Job(
+        output_path=output_path,
+        inputs=[InputSpec(path=path) for path in paths],
+        streams=streams,
         output=OutputSpec(container=container_format, metadata=False),
         chapters=CHAPTERS_SKIP,
         progress_label="Joining",

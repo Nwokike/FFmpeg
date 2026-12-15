@@ -87,7 +87,11 @@ def extract_frames(
         _close_container(inp)
 
     if cancel_event and cancel_event.is_set():
-        _discard_cancelled(output_dir, directory=True)
+        # Only remove frames this call wrote: output_dir is caller-owned and
+        # may hold unrelated files, so deleting the directory is unsafe.
+        for written in out_paths:
+            with contextlib.suppress(OSError):
+                Path(written).unlink()
         raise InterruptedError("Frame extraction cancelled")
 
     return out_paths

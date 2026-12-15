@@ -39,103 +39,64 @@ from core.tokens import (
     SPACE_MD,
     SPACE_SM,
 )
+from plugins.runtime import get_harness
 from state.controller_ctx import use_controller
 
-# (key, name, description, icon, colour) — grouped by intent, not alphabet.
-_TOOL_GROUPS: list[tuple[str, list[tuple[str, str, str, ft.IconData, str]]]] = [
+# Presentation (icon + accent) only; titles, descriptions, groups, input kinds
+# and command names come from the plugin harness registry.
+_TOOL_PRESENTATION: list[tuple[str, list[tuple[str, ft.IconData, str]]]] = [
     (
         "Create",
         [
-            (
-                "convert",
-                "Convert",
-                "Container & codec transcode",
-                ft.Icons.TRANSFORM_ROUNDED,
-                PRIMARY,
-            ),
-            (
-                "compress",
-                "Compress",
-                "Target size for chat apps",
-                ft.Icons.COMPRESS_ROUNDED,
-                ACCENT_BLUE,
-            ),
-            (
-                "cut",
-                "Cut & Trim",
-                "Lossless or frame-accurate",
-                ft.Icons.CONTENT_CUT_ROUNDED,
-                ACCENT_AMBER,
-            ),
-            ("join", "Join", "Merge clips end-to-end", ft.Icons.MERGE_TYPE_ROUNDED, ACCENT_AMBER),
+            ("convert", ft.Icons.TRANSFORM_ROUNDED, PRIMARY),
+            ("compress", ft.Icons.COMPRESS_ROUNDED, ACCENT_BLUE),
+            ("cut", ft.Icons.CONTENT_CUT_ROUNDED, ACCENT_AMBER),
+            ("join", ft.Icons.MERGE_TYPE_ROUNDED, ACCENT_AMBER),
         ],
     ),
     (
         "Shape",
         [
-            (
-                "filters",
-                "Filters",
-                "Crop, rotate, colour, text",
-                ft.Icons.TUNE_ROUNDED,
-                ACCENT_PURPLE,
-            ),
-            (
-                "audio",
-                "Audio Studio",
-                "Loudness, fades, resample",
-                ft.Icons.GRAPHIC_EQ_ROUNDED,
-                PRIMARY,
-            ),
+            ("filters", ft.Icons.TUNE_ROUNDED, ACCENT_PURPLE),
+            ("audio", ft.Icons.GRAPHIC_EQ_ROUNDED, PRIMARY),
         ],
     ),
     (
         "Analyze",
         [
-            (
-                "extract",
-                "Extract",
-                "Audio, frames, GIFs, subs",
-                ft.Icons.FILE_DOWNLOAD_OUTLINED,
-                ACCENT_CYAN,
-            ),
-            (
-                "probe",
-                "Dossier",
-                "Streams, chapters, metadata",
-                ft.Icons.ANALYTICS_OUTLINED,
-                ACCENT_BLUE,
-            ),
-            (
-                "engine_info",
-                "Engine",
-                "Live capability report",
-                ft.Icons.INFO_OUTLINE_ROUNDED,
-                ACCENT_BLUE,
-            ),
+            ("extract", ft.Icons.FILE_DOWNLOAD_OUTLINED, ACCENT_CYAN),
+            ("probe", ft.Icons.ANALYTICS_OUTLINED, ACCENT_BLUE),
+            ("engine_info", ft.Icons.INFO_OUTLINE_ROUNDED, ACCENT_BLUE),
+            ("terminal", ft.Icons.TERMINAL_ROUNDED, ACCENT_PURPLE),
         ],
     ),
     (
         "Capture",
         [
-            (
-                "capture",
-                "Camera & Mic",
-                "Photo, video and voice",
-                ft.Icons.CAMERA_ALT_ROUNDED,
-                ACCENT_RED,
-            ),
-            (
-                "streams",
-                "Streams",
-                "Record HTTP / HLS live",
-                ft.Icons.CELL_TOWER_ROUNDED,
-                ACCENT_CYAN,
-            ),
+            ("capture", ft.Icons.CAMERA_ALT_ROUNDED, ACCENT_RED),
+            ("streams", ft.Icons.CELL_TOWER_ROUNDED, ACCENT_CYAN),
         ],
     ),
 ]
 _NEEDS_MEDIA = {"convert", "compress", "cut", "extract", "filters", "audio", "probe"}
+
+
+def _tool_groups() -> list[tuple[str, list[tuple[str, str, str, ft.IconData, str]]]]:
+    """Resolve presentation with registry metadata (plugin-driven catalog)."""
+    registry = get_harness().registry
+    groups: list[tuple[str, list[tuple[str, str, str, ft.IconData, str]]]] = []
+    for group_name, tools in _TOOL_PRESENTATION:
+        resolved = []
+        for key, icon, color in tools:
+            contribution = registry.tool(key)
+            if contribution is None:
+                continue
+            title = contribution.title
+            desc = contribution.description
+            resolved.append((key, title, desc, icon, color))
+        if resolved:
+            groups.append((group_name, resolved))
+    return groups
 
 
 @ft.component
@@ -243,7 +204,7 @@ def HomeScreen() -> ft.Control:
         )
 
     group_blocks: list[ft.Control] = []
-    for group_name, tools in _TOOL_GROUPS:
+    for group_name, tools in _tool_groups():
         group_blocks.append(
             ft.ResponsiveRow(
                 controls=[

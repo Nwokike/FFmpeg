@@ -559,7 +559,7 @@ def FiltersScreen() -> ft.Control:
                 "Apply Filters & Render",
                 icon=ft.Icons.AUTO_FIX_HIGH_ROUNDED,
                 height=48,
-                disabled=not media_path or busy or avail is None,
+                disabled=not media_path or busy or avail is None or _LOAD_FAILED in avail,
                 on_click=_start_filters,
             ),
         ],

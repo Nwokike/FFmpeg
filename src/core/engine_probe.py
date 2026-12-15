@@ -73,6 +73,7 @@ class EngineProbe:
     """Measured capability schema for the installed av wheel."""
 
     av_version: str = ""
+    ffmpeg_version: str = ""
     codec_count: int = 0
     encoder_count: int = 0
     decoder_count: int = 0
@@ -116,6 +117,25 @@ class EngineProbe:
     encoder_audio_formats: dict[str, list[str]] = field(default_factory=dict)
     encoder_intra_only: list[str] = field(default_factory=list)
     encoder_lossless: list[str] = field(default_factory=list)
+    # Decoder mirror of the encoder option schema (same CodecOption fields).
+    decoder_option_schema: dict[str, list[dict]] = field(default_factory=dict)
+    decoder_options: dict[str, list[str]] = field(default_factory=dict)
+    # Per-codec descriptor facts (type/modes) measured from av.Codec.
+    codec_types: dict[str, str] = field(default_factory=dict)
+    codec_modes: dict[str, list[str]] = field(default_factory=dict)
+    # Filter catalog metadata: description, flags and typed pads.
+    filter_meta: dict[str, dict] = field(default_factory=dict)
+    # Runtime enums/catalogs from av (never hardcoded lists).
+    disposition_names: list[str] = field(default_factory=list)
+    disposition_values: dict[str, int] = field(default_factory=dict)
+    side_data_types: list[str] = field(default_factory=list)
+    side_data_values: dict[str, int] = field(default_factory=dict)
+    packet_side_data_types: list[str] = field(default_factory=list)
+    pixel_formats: list[str] = field(default_factory=list)
+    sample_formats: list[str] = field(default_factory=list)
+    error_types: list[str] = field(default_factory=list)
+    error_classes: list[str] = field(default_factory=list)
+    log_levels: dict[str, int] = field(default_factory=dict)
     library_versions: str = ""
     protocol_probe: dict[str, str] = field(default_factory=dict)
     video_encoder_picks: list[str] = field(default_factory=list)
@@ -168,6 +188,9 @@ class EngineProbe:
             f" | bitstream filters: {len(self.bitstream_filters)}",
             f"encoders with option schema: {len(self.encoder_option_schema)}"
             f" (generic options: {len(self.common_encoder_options)})",
+            f"decoders with option schema: {len(self.decoder_option_schema)}",
+            f"filter metadata: {len(self.filter_meta)} | pixel formats: {len(self.pixel_formats)}"
+            f" | side-data types: {len(self.side_data_types)}",
             f"video encoders (verified): {', '.join(self.video_encoder_picks) or 'NONE'}",
             f"audio encoders (verified): {', '.join(self.audio_encoder_picks) or 'NONE'}",
             f"hw devices: {', '.join(sorted(self.hw_devices)) or 'none detected'}",
@@ -179,6 +202,15 @@ class EngineProbe:
         ]
         lines.extend(f"note: {note}" for note in self.notes)
         return "\n".join(lines)
+
+    def options_for(self, codec: str, mode: str = "w") -> list[dict]:
+        """Option schema for a codec in encoder ('w') or decoder ('r') mode."""
+        table = self.encoder_option_schema if mode == "w" else self.decoder_option_schema
+        return list(table.get(codec, ()))
+
+    def filter_info(self, name: str) -> dict:
+        """Measured metadata for one filter (empty dict when unknown)."""
+        return dict(self.filter_meta.get(name, {}))
 
 
 # ── availability helpers ─────────────────────────────────────────────────────
@@ -297,7 +329,7 @@ def _ffmpeg_build_identity() -> str:
 
 
 def _probe_cache_path() -> Path:
-    return get_cache_dir() / f"engine_probe_{av.__version__}_{_ffmpeg_build_identity()}_caps6.json"
+    return get_cache_dir() / f"engine_probe_{av.__version__}_{_ffmpeg_build_identity()}_caps7.json"
 
 
 def _load_cached() -> EngineProbe | None:
@@ -418,10 +450,36 @@ def _probe_muxer(muxer: str, p: EngineProbe) -> None:
             probe_file.unlink(missing_ok=True)
 
 
+def _option_schema(options) -> list[dict]:
+    """Serialize av's CodecOption objects into JSON-safe schema rows."""
+    return [
+        {
+            "name": str(o.name),
+            "type": str(getattr(o, "type", "")),
+            # Choice objects stringify as their repr ("CodecOptionChoice(name=...)"),
+            # which is useless in a picker: keep plain names and help apart.
+            "choices": [str(getattr(c, "name", c)) for c in (getattr(o, "choices", None) or [])],
+            "choice_help": {
+                str(getattr(c, "name", c)): str(getattr(c, "help", "") or "")
+                for c in (getattr(o, "choices", None) or [])
+                if getattr(c, "help", "")
+            },
+            "default": str(getattr(o, "default", "") or ""),
+            "min": getattr(o, "min", None),
+            "max": getattr(o, "max", None),
+            "help": str(getattr(o, "help", "") or ""),
+            "is_array": bool(getattr(o, "is_array", False)),
+        }
+        for o in options
+    ]
+
+
 def _measure() -> EngineProbe:
     """Run the full capability probe against the installed av."""
     global _ALL_CODECS
     p = EngineProbe(av_version=av.__version__)
+    with contextlib.suppress(Exception):
+        p.ffmpeg_version = str(av.ffmpeg_version_info)
 
     # ── codecs: EVERY name, split by mode, grouped into families ────────────
     p.codecs = _as_name_set(getattr(av.codec, "codecs_available", None))
@@ -455,6 +513,9 @@ def _measure() -> EngineProbe:
             encoders.add(w_canonical)
         if r_ok:
             decoders.add(name)
+        with contextlib.suppress(Exception):
+            p.codec_types[name] = str(getattr(ref, "type", "") or "other")
+        p.codec_modes[name] = [m for m, ok in (("r", r_ok), ("w", w_ok)) if ok]
         try:
             key = str(ref.id)
             families.setdefault(key, []).append(name)
@@ -478,6 +539,95 @@ def _measure() -> EngineProbe:
 
     p.filters = _as_name_set(getattr(av.filter, "filters_available", None))
     p.filter_count = len(p.filters)
+    # Filter metadata: av exposes description/flags/typed pads (no option list).
+    for fname in sorted(p.filters):
+        try:
+            fobj = av.filter.Filter(fname)
+        except Exception:
+            continue
+        try:
+            p.filter_meta[fname] = {
+                "description": str(getattr(fobj, "description", "") or ""),
+                "flags": int(getattr(fobj, "flags", 0) or 0),
+                "inputs": [
+                    {
+                        "name": str(getattr(pad, "name", "") or ""),
+                        "type": str(getattr(pad, "type", "") or ""),
+                    }
+                    for pad in (getattr(fobj, "inputs", ()) or ())
+                ],
+                "outputs": [
+                    {
+                        "name": str(getattr(pad, "name", "") or ""),
+                        "type": str(getattr(pad, "type", "") or ""),
+                    }
+                    for pad in (getattr(fobj, "outputs", ()) or ())
+                ],
+            }
+        except Exception:
+            continue
+
+    # Runtime enums/catalogs exposed by av (never hardcoded).
+    try:
+        dispositions = list(av.stream.Disposition)
+        p.disposition_names = [str(m.name) for m in dispositions]
+        p.disposition_values = {str(m.name): int(m.value) for m in dispositions}
+    except Exception:
+        pass
+    try:
+        import av.sidedata.sidedata as _sd
+
+        sd_types = list(_sd.Type)
+        p.side_data_types = [str(m.name) for m in sd_types]
+        p.side_data_values = {str(m.name): int(m.value) for m in sd_types}
+    except Exception:
+        pass
+    try:
+        import typing as _typing
+
+        p.packet_side_data_types = sorted(
+            str(x) for x in _typing.get_args(getattr(av.packet, "PktSideDataT", ()))
+        )
+    except Exception:
+        pass
+    try:
+        import av.video.format as _vf
+
+        p.pixel_formats = sorted(str(name) for name in getattr(_vf, "names", ()))
+    except Exception:
+        pass
+    with contextlib.suppress(Exception):
+        p.error_types = [str(m.name) for m in av.error.ErrorType]
+    try:
+        import inspect as _inspect
+
+        p.error_classes = sorted(
+            name
+            for name in dir(av.error)
+            if (obj := getattr(av.error, name, None)) is not None
+            and _inspect.isclass(obj)
+            and issubclass(obj, BaseException)
+            and getattr(obj, "__module__", "").startswith("av.error")
+        )
+    except Exception:
+        pass
+    with contextlib.suppress(Exception):
+        p.log_levels = {
+            name: int(getattr(av.logging, name))
+            for name in (
+                "TRACE",
+                "DEBUG",
+                "VERBOSE",
+                "INFO",
+                "WARNING",
+                "ERROR",
+                "FATAL",
+                "PANIC",
+                "CRITICAL",
+            )
+            if hasattr(av.logging, name)
+        }
+
     p.formats = _find_attr(av, "formats_available", "av.format.formats_available")
     p.format_count = len(p.formats)
     p.bitstream_filters = _as_name_set(getattr(av, "bitstream_filters_available", ()))
@@ -538,29 +688,7 @@ def _measure() -> EngineProbe:
             ctx = av.CodecContext.create(name, "w")
             options = list(ctx.supported_options.generic) + list(ctx.supported_options.private)
             p.encoder_options[name] = sorted({str(o.name) for o in options})
-            schema: list[dict] = [
-                {
-                    "name": str(o.name),
-                    "type": str(getattr(o, "type", "")),
-                    # Choice objects stringify as their repr
-                    # ("CodecOptionChoice(name='cgop', help='closed GOP')"), which is
-                    # useless in a picker: keep the plain names and their help apart.
-                    "choices": [
-                        str(getattr(c, "name", c)) for c in (getattr(o, "choices", None) or [])
-                    ],
-                    "choice_help": {
-                        str(getattr(c, "name", c)): str(getattr(c, "help", "") or "")
-                        for c in (getattr(o, "choices", None) or [])
-                        if getattr(c, "help", "")
-                    },
-                    "default": str(getattr(o, "default", "") or ""),
-                    "min": getattr(o, "min", None),
-                    "max": getattr(o, "max", None),
-                    "help": str(getattr(o, "help", "") or ""),
-                    "is_array": bool(getattr(o, "is_array", False)),
-                }
-                for o in options
-            ]
+            schema: list[dict] = _option_schema(options)
             if schema:
                 p.encoder_option_schema[name] = schema
         except Exception as exc:
@@ -574,6 +702,28 @@ def _measure() -> EngineProbe:
             names = {str(o["name"]) for o in schema}
             common = names if common is None else (common & names)
         p.common_encoder_options = sorted(common or set())
+
+    # ── decoder option schema + sample format catalog ──────────────────────
+    sample_formats: set[str] = set()
+    for values in p.encoder_audio_formats.values():
+        sample_formats.update(str(v) for v in values)
+    for name in sorted(p.decoders):
+        try:
+            codec = av.codec.Codec(name, "r")
+            for fmt in getattr(codec, "audio_formats", None) or []:
+                sample_formats.add(str(getattr(fmt, "name", fmt)))
+        except Exception:
+            pass
+        try:
+            ctx = av.CodecContext.create(name, "r")
+            options = list(ctx.supported_options.generic) + list(ctx.supported_options.private)
+            p.decoder_options[name] = sorted({str(o.name) for o in options})
+            schema = _option_schema(options)
+            if schema:
+                p.decoder_option_schema[name] = schema
+        except Exception as exc:
+            logger.debug("Decoder option probe failed for %s: %s", name, exc)
+    p.sample_formats = sorted(sample_formats)
 
     # ── boot-tier muxer defaults (the common write targets) ────────────────
     for muxer in _BOOT_MUXERS:

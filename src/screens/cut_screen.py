@@ -164,6 +164,7 @@ def CutScreen() -> ft.Control:
     def _stop_scrub() -> None:
         v = scrub_ref.current
         scrub_ref.current = None  # media_path change must rebuild the scrubber
+        set_scrub_ready(False)
         if not _is_mounted(v):
             return
 

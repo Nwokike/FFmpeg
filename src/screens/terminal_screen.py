@@ -11,6 +11,7 @@ Router credit rollout (premium x10), never dead-ends silently.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 
 import flet as ft
@@ -76,7 +77,7 @@ def TerminalScreen() -> ft.Control:
     def _use_history(cmd: str) -> None:
         set_command(cmd)
 
-    def _submit(_=None) -> None:
+    async def _submit(_=None) -> None:
         cmd = command.strip()
         if not cmd:
             show_snack(page, "Type a command first — ? shows the accepted flags", bgcolor=ERROR)
@@ -105,7 +106,8 @@ def TerminalScreen() -> ft.Control:
         if probe_inputs and has_ss and not has_end:
             src = probe_inputs[0]
             try:
-                duration = float(services.engine.probe(src).duration_s)
+                probed = await asyncio.to_thread(services.engine.probe, src)
+                duration = float(probed.duration_s)
             except Exception as exc:  # engine raises loud; keep parsing honest
                 logger.warning("Terminal pre-probe failed for %s: %s", src, exc)
                 entry.append(("err", f"probe failed: {exc}"))
@@ -143,6 +145,20 @@ def TerminalScreen() -> ft.Control:
     def _discard(_=None) -> None:
         set_lines((*lines, ("note", "plan discarded")))
         set_pending(None)
+
+    # Starter commands are derived from this build's measured encoders/filters
+    # and the current media — no hardcoded codec/filter capability list.
+    starter_commands: list[str] = []
+    probe_info = app_state.probe_info
+    if probe_info and probe_info.video_encoder_picks:
+        src = app_state.current_media_path or "input.mp4"
+        quoted = f'"{src}"' if " " in src else src
+        first_video = probe_info.video_encoder_picks[0]
+        starter_commands.append(f"ffmpeg -i {quoted} -c:v {first_video} output.mp4")
+        if "scale" in probe_info.filters:
+            starter_commands.append(
+                f'ffmpeg -i {quoted} -vf "scale=1280:-2" -c:v {first_video} output.mp4'
+            )
 
     return ft.Column(
         scroll=ft.ScrollMode.AUTO,
@@ -217,6 +233,24 @@ def TerminalScreen() -> ft.Control:
             ),
             section_header(
                 "Command", "real ffmpeg syntax, validated against this build", is_dark=is_dark
+            ),
+            *(
+                [
+                    ft.Row(
+                        controls=[
+                            ft.TextButton(
+                                f"Try: {cmd}",
+                                icon=ft.Icons.BOLT_ROUNDED,
+                                on_click=lambda _, c=cmd: set_command(c),
+                            )
+                            for cmd in starter_commands
+                        ],
+                        spacing=SPACE_SM,
+                        scroll=ft.ScrollMode.AUTO,
+                    )
+                ]
+                if starter_commands
+                else []
             ),
             ft.Row(
                 controls=[

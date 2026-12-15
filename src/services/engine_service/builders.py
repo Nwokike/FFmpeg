@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import contextlib
-import logging
 import shutil
 import time
 from collections.abc import Callable
@@ -561,11 +560,7 @@ def run_encode_job(
         _close_container(out)
 
     if cancelled:
-        if Path(job.output_path).exists():
-            try:
-                Path(job.output_path).unlink()
-            except OSError as e:
-                logging.getLogger(__name__).warning("Failed to remove cancelled output: %s", e)
+        _discard_cancelled(job.output_path)
         raise InterruptedError(job.cancel_message)
 
     return job.output_path

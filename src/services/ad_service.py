@@ -5,6 +5,8 @@ Follows the canonical voicelm pattern adapted for Flet.
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import inspect
 import logging
 import time
@@ -38,6 +40,8 @@ class AdService:
     # served, and empty PROD IDs never win. Production is the shipped default.
     USE_TEST_IDS = False
     INTERSTITIAL_COOLDOWN_SEC = 90.0
+    INTERSTITIAL_LOAD_TIMEOUT_SEC = 10.0
+    BANNER_RETRY_COOLDOWN_SEC = 60.0
 
     def __init__(self, page: ft.Page) -> None:
         self.page = page
@@ -46,8 +50,10 @@ class AdService:
         # Fail closed: no ad request may go out before UMP has answered.
         self._can_request_ads: bool = False
         self._interstitial_ready: bool = False
+        self._interstitial_loading_at: float = 0.0
+        self._interstitial_token: int = 0
         self._banners: dict[str, ft.Control] = {}
-        self._failed_banner_slots: set[str] = set()
+        self._failed_banner_slots: dict[str, float] = {}
         self._last_interstitial_time: float = 0.0
 
     @property
@@ -75,6 +81,13 @@ class AdService:
             if registered is service:
                 self.page.services.remove(registered)
                 break
+
+    def _on_banner_error(self, slot: str, event: Any) -> None:
+        logger.warning("Banner %r error: %s", slot, getattr(event, "data", event))
+        # Drop the cached wrapper so the next render retries, but respect a
+        # short cooldown so a failing network/ad unit isn't hammered.
+        self._banners.pop(slot, None)
+        self._failed_banner_slots[slot] = time.time()
 
     def _publish_consent(self) -> None:
         # The observable AdService state is invisible to Flet's change
@@ -152,8 +165,11 @@ class AdService:
         cached = self._banners.get(slot)
         if cached is not None:
             return cached
-        if slot in self._failed_banner_slots:
-            return ft.Container(height=0, width=0)
+        failed_at = self._failed_banner_slots.get(slot)
+        if failed_at is not None:
+            if time.time() - failed_at < self.BANNER_RETRY_COOLDOWN_SEC:
+                return ft.Container(height=0, width=0)
+            self._failed_banner_slots.pop(slot, None)
 
         try:
             # Reaching construction means UMP consent granted (fail-closed
@@ -169,9 +185,7 @@ class AdService:
                 height=50,
                 request=request,
                 on_load=lambda e: logger.info("Banner %r loaded", slot),
-                on_error=lambda e: logger.warning(
-                    "Banner %r error: %s", slot, getattr(e, "data", e)
-                ),
+                on_error=lambda e, _slot=slot: self._on_banner_error(_slot, e),
                 on_open=lambda e: logger.info("Banner %r opened", slot),
                 on_impression=lambda e: logger.info("Banner %r impression", slot),
                 on_click=lambda e: logger.info("Banner %r clicked", slot),
@@ -187,7 +201,7 @@ class AdService:
             return wrapper
         except Exception as exc:
             logger.warning("Failed creating banner ad for %r: %s", slot, exc)
-            self._failed_banner_slots.add(slot)
+            self._failed_banner_slots[slot] = time.time()
             return ft.Container(height=0, width=0)
 
     async def preload_interstitial(self) -> None:
@@ -200,15 +214,28 @@ class AdService:
         if self.interstitial is not None:
             return  # one in flight — never stack duplicates
 
+        self._interstitial_token += 1
+        token = self._interstitial_token
+        ad: Any = None
+
+        def _is_current() -> bool:
+            return token == self._interstitial_token
+
         def _on_load(_e) -> None:
+            if not _is_current():
+                return
             self._interstitial_ready = True
             logger.info("Interstitial ad loaded")
 
         def _on_error(e) -> None:
+            if not _is_current():
+                return
             logger.warning("Interstitial ad load error: %s", getattr(e, "data", e))
             self._remove_service(ad)
             self.interstitial = None
             self._interstitial_ready = False
+            self._interstitial_loading_at = 0.0
+            self._interstitial_token += 1
 
         def _on_open(_e) -> None:
             logger.info("Interstitial ad opened")
@@ -218,6 +245,20 @@ class AdService:
 
         def _on_click(e) -> None:
             logger.info("Interstitial clicked: %s", getattr(e, "data", e))
+
+        async def _expire(ad_ref, tok) -> None:
+            await asyncio.sleep(self.INTERSTITIAL_LOAD_TIMEOUT_SEC)
+            if (
+                tok == self._interstitial_token
+                and not self._interstitial_ready
+                and self.interstitial is ad_ref
+            ):
+                logger.warning("Interstitial load timed out; will retry at next break")
+                self._remove_service(ad_ref)
+                self.interstitial = None
+                self._interstitial_ready = False
+                self._interstitial_loading_at = 0.0
+                self._interstitial_token += 1
 
         try:
             self._interstitial_ready = False
@@ -234,13 +275,17 @@ class AdService:
                 on_click=_on_click,
             )
             self.interstitial = ad
+            self._interstitial_loading_at = time.time()
             if not any(s is ad for s in self.page.services):
                 self.page.services.append(ad)
                 # Service registration happens during the page update cycle.
                 self.page.update()
+            with contextlib.suppress(Exception):
+                self.page.run_task(_expire, ad, token)
         except Exception as exc:
             self.interstitial = None
             self._interstitial_ready = False
+            self._interstitial_loading_at = 0.0
             logger.warning("Failed preloading interstitial: %s", exc)
 
     async def show_interstitial(self, on_close: Callable | None = None) -> bool:
@@ -275,13 +320,27 @@ class AdService:
 
         ad = self.interstitial
         if ad is not None and not self._interstitial_ready:
-            # Still loading: show() would throw or silently no-op. Keep the
-            # ad (it may finish) and retry on the next natural break.
-            logger.info("Interstitial skipped: still loading")
-            await _notify()
-            return False
+            stale = (
+                self._interstitial_loading_at > 0
+                and now - self._interstitial_loading_at > self.INTERSTITIAL_LOAD_TIMEOUT_SEC
+            )
+            if not stale:
+                # Still loading: show() would throw or silently no-op. Keep
+                # the ad (it may finish) and retry on the next natural break.
+                logger.info("Interstitial skipped: still loading")
+                await _notify()
+                return False
+            logger.warning("Interstitial load timed out before show; dropping it")
+            self._remove_service(ad)
+            self.interstitial = None
+            self._interstitial_ready = False
+            self._interstitial_loading_at = 0.0
+            self._interstitial_token += 1
+            ad = None
         self.interstitial = None
         self._interstitial_ready = False
+        self._interstitial_loading_at = 0.0
+        self._interstitial_token += 1
 
         if ad is not None:
             self._last_interstitial_time = now

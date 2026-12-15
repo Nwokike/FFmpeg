@@ -62,6 +62,7 @@ from services.engine_service.ops_container import (
     _crossfade_gate,
     _xfade_window,
     concat,
+    extract_attachments,
     remux,
 )
 from services.engine_service.ops_convert import (

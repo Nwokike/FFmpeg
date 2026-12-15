@@ -49,8 +49,9 @@ def JoinScreen() -> ft.Control:
     transition, set_transition = ft.use_state("cut")  # cut | crossfade
     fade_s, set_fade_s = ft.use_state(0.5)
     v_codec, set_v_codec = ft.use_state("")
-    avail, set_avail = ft.use_state(frozenset())
+    avail, set_avail = ft.use_state(None)
     busy, set_busy = ft.use_state(False)
+    load_failed = "load-failed"
 
     # Wheel-measured encoders: a crossfade RE-ENCODES, so the gate must name
     # an encoder this build ships — the phone's mpeg4, never H.264.
@@ -78,11 +79,16 @@ def JoinScreen() -> ft.Control:
             set_avail(frozenset(await asyncio.to_thread(available_filters)))
         except Exception as exc:
             logger.warning("Filter availability load failed: %s", exc)
+            set_avail(frozenset({load_failed}))
 
     ft.use_effect(lambda: page.run_task(_load_avail), [])
 
     def _crossfade_reason() -> str | None:
         """None when crossfade can run for the current list; else why not."""
+        if avail is None:
+            return "checking filter availability…"
+        if load_failed in avail:
+            return "filter availability couldn't be checked"
         if not entries:
             return "add at least two clips first"
         if not chosen_video:
@@ -90,10 +96,9 @@ def JoinScreen() -> ft.Control:
         needed = {"alphamerge", "overlay"}
         if any(e.get("has_audio") for e in entries):
             needed.add("acrossfade")
-        if avail:
-            missing = needed - avail
-            if missing:
-                return f"not in this build: {', '.join(sorted(missing))}"
+        missing = needed - avail
+        if missing:
+            return f"not in this build: {', '.join(sorted(missing))}"
         first_fps = entries[0].get("fps") or 30.0
         for e in entries:
             if (e.get("kind") or "video") != "video":
@@ -410,7 +415,11 @@ def JoinScreen() -> ft.Control:
                 f"Join {len(entries) or ''} Clips".replace("  ", " "),
                 icon=ft.Icons.MERGE_TYPE_ROUNDED,
                 height=48,
-                disabled=len(entries) < 2 or busy or queue_busy or not chosen_video,
+                disabled=len(entries) < 2
+                or busy
+                or queue_busy
+                or not chosen_video
+                or (transition == "crossfade" and gate_reason is not None),
                 on_click=_start_join,
             ),
         ],

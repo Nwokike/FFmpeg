@@ -7,21 +7,24 @@ requires-python = ">=3.14"
 dependencies = [
     "av>=19.0.2",
     "certifi>=2026.10.23",
-    "flet>=1.1.2",
-    "flet-ads>=1.1.2",
-    "flet-audio>=1.1.2",
-    "flet-audio-recorder>=1.1.2",
-    "flet-camera>=1.1.2",
-    "flet-notifications>=1.1.2",
-    "flet-permission-handler>=1.1.2",
-    "flet-video>=1.1.2",
+    "flet>=1.1.4",
+    "flet-ads>=1.1.4",
+    "flet-audio>=1.1.4",
+    "flet-audio-recorder>=1.1.4",
+    "flet-camera>=1.1.4",
+    "flet-notifications>=1.1.4",
+    "flet-permission-handler>=1.1.4",
+    "flet-video>=1.1.4",
     "httpx>=0.28.1",
 ]
 
+[project.scripts]
+ffmpeg-av = "cli.main:main"
+
 [dependency-groups]
 dev = [
-    "flet-cli>=1.1.2",
-    "flet-desktop>=1.1.2",
+    "flet-cli>=1.1.4",
+    "flet-desktop>=1.1.4",
     "pytest>=9.2.0",
     "ruff>=0.17.4",
 ]

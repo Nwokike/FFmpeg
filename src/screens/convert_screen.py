@@ -9,7 +9,13 @@ import flet as ft
 from components.encoder_options import ContainerOptionRows, EncoderOptionPanel, OptionValues
 from components.studio import chip_group, media_summary_card, screen_header
 from components.tool_job_status import tool_job_row
-from core.engine_probe import codec_family, codec_label, container_label, containers_for_kind
+from core.engine_probe import (
+    codec_family,
+    codec_label,
+    container_label,
+    containers_for_kind,
+    muxers_for_container,
+)
 from core.notify import ERROR, show_snack
 from core.state import Job, use_app_state
 from core.storage_paths import get_temp_dir, unique_temp_name
@@ -71,6 +77,8 @@ def ConvertScreen() -> ft.Control:
     # "playback speed / H.264 / 4K resolution" was the reported bug — the
     # controls are now per media kind, not hardwired to video.
     media_kind = info.kind if info is not None else "video"
+    needs_video = media_kind != "audio"
+    needs_audio = media_kind == "audio"
 
     # State variables
     container_fmt, set_container_fmt = ft.use_state("mp4")
@@ -99,9 +107,12 @@ def ConvertScreen() -> ft.Control:
     def _pick_audio() -> str | None:
         # Wheel default for the container wins (aac-for-m4a, mp3-for-mp3...),
         # then the user's pick if the wheel encodes it, else first verified.
-        wheel_default = (
-            (probe_info.muxer_default_audio.get(chosen_container, "") or "") if probe_info else ""
-        )
+        wheel_default = ""
+        if probe_info:
+            for match in muxers_for_container(chosen_container):
+                if match.get("default_audio"):
+                    wheel_default = str(match["default_audio"])
+                    break
         default_choice = next(
             (name for name in available_audio if name in codec_family(wheel_default)),
             None,
@@ -207,7 +218,11 @@ def ConvertScreen() -> ft.Control:
             return
         if busy:
             return
-        if probing or not available_video:
+        if (
+            probing
+            or (needs_video and not available_video)
+            or (needs_audio and not available_audio)
+        ):
             show_snack_needs_probe()
             return
         if start_blocked_reason is not None:
@@ -484,7 +499,8 @@ def ConvertScreen() -> ft.Control:
                 disabled=not media_path
                 or busy
                 or probing
-                or not available_video
+                or (needs_video and not available_video)
+                or (needs_audio and not available_audio)
                 or start_blocked_reason is not None,
                 on_click=_start_conversion,
             ),
