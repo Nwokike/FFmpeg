@@ -144,6 +144,9 @@ line-length = 100
 # Keep formatter output importable by the Flet verifier/runtime as well as
 # Python 3.14; the app itself still requires Python 3.14.
 target-version = "py313"
+# Research dumps include fenced code snippets in Markdown; they are reference
+# material, not Python modules.
+extend-exclude = ["docs/research"]
 
 [tool.ruff.lint]
 # B/SIM/PERF/RUF/ASYNC/PTH/TRY added M3 (measured: 186 hits → driven to 0).
