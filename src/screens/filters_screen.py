@@ -21,6 +21,7 @@ from core.storage_paths import cache_bytes, get_temp_dir, unique_temp_name
 from core.styles import card_container, section_header
 from core.theme import ACCENT_PURPLE, TEXT_MUTED_DARK, TEXT_MUTED_LIGHT, is_dark_mode
 from core.tokens import FONT_MD, FONT_SM, FONT_XS, RADIUS_LG, SPACE_MD, SPACE_SM
+from services.command_parser.primitives import _split_chain
 from services.engine_service import available_filters, filter_description
 from services.media_io import picker_files
 from state.controller_ctx import use_controller
@@ -60,6 +61,7 @@ def FiltersScreen() -> ft.Control:
     wm_path, set_wm_path = ft.use_state(None)
     wm_pos, set_wm_pos = ft.use_state("br")
     wm_pct, set_wm_pct = ft.use_state(20)
+    custom_chain, set_custom_chain = ft.use_state("")
     # Tri-state: None = loading (skeleton), set() = loaded, _LOAD_FAILED =
     # enumeration threw (conservative gating + warning banner). The old
     # empty-set start rendered every gate OPEN, so EQ flashed then collapsed
@@ -158,6 +160,16 @@ def FiltersScreen() -> ft.Control:
             show_snack(page, "Pick a video file — filters need video frames", bgcolor=ERROR)
             return
 
+        custom_nodes = None
+        if custom_chain.strip():
+            from services.command_parser import CommandError
+
+            try:
+                custom_nodes = _split_chain(custom_chain.strip(), "-vf")
+            except CommandError as exc:
+                show_snack(page, str(exc), bgcolor=ERROR)
+                return
+
         stem = Path(media_path).stem
         ext = Path(media_path).suffix or ".mp4"
         out_name = unique_temp_name(f"{stem}_filtered", ext)
@@ -195,11 +207,10 @@ def FiltersScreen() -> ft.Control:
             file_bytes = Path(media_path).stat().st_size if Path(media_path).exists() else 0
         except OSError:
             file_bytes = 0
-        job = Job(
-            op="convert",
-            input_path=media_path,
-            output_path=out_path,
-            params={
+        params = (
+            {"video_filter": custom_nodes}
+            if custom_nodes
+            else {
                 "speed": float(speed_val),
                 "volume_pct": int(volume_pct),
                 "rotation": int(rotation_deg),
@@ -210,7 +221,13 @@ def FiltersScreen() -> ft.Control:
                 "denoise": denoise_value,
                 "sharpen": sharpen_value,
                 "watermark": watermark_value,
-            },
+            }
+        )
+        job = Job(
+            op="convert",
+            input_path=media_path,
+            output_path=out_path,
+            params=params,
             original_size_bytes=file_bytes,
         )
         try:
@@ -553,6 +570,28 @@ def FiltersScreen() -> ft.Control:
                 ]
                 if not _missing("movie", "overlay")
                 else [_note("movie/overlay")]
+            ),
+            # Full surface: any filter this build ships, in real ffmpeg syntax.
+            section_header(
+                "Custom filter chain (all filters)",
+                "Comma-separated ffmpeg syntax — replaces the standard filters above when set",
+                is_dark=is_dark,
+            ),
+            ft.TextField(
+                value=custom_chain,
+                hint_text="hflip,scale=1280:-2,unsharp=5:5:1.0",
+                dense=True,
+                text_size=FONT_SM,
+                text_style=ft.TextStyle(font_family="monospace"),
+                on_change=lambda e: set_custom_chain(e.control.value or ""),
+            ),
+            ft.Text(
+                f"Any of the {len(avail)} filters this build ships can be chained here; "
+                "unknown filters are refused before a job starts."
+                if avail and _LOAD_FAILED not in avail
+                else "Filter catalog unavailable on this probe.",
+                size=FONT_XS,
+                color=muted,
             ),
             # Action button
             ft.FilledButton(

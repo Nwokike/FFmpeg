@@ -107,6 +107,7 @@ def HomeScreen() -> ft.Control:
     app_state = use_app_state()
     is_dark = is_dark_mode(page, app_state)
     muted = TEXT_MUTED_DARK if is_dark else TEXT_MUTED_LIGHT
+    query, set_query = ft.use_state("")
 
     def _open(key: str) -> None:
         if key in _NEEDS_MEDIA:
@@ -204,7 +205,12 @@ def HomeScreen() -> ft.Control:
         )
 
     group_blocks: list[ft.Control] = []
+    matched = {tool.id for tool in get_harness().registry.search(query)} if query.strip() else None
     for group_name, tools in _tool_groups():
+        if matched is not None:
+            tools = [tool for tool in tools if tool[0] in matched]
+        if not tools:
+            continue
         group_blocks.append(
             ft.ResponsiveRow(
                 controls=[
@@ -219,6 +225,15 @@ def HomeScreen() -> ft.Control:
         group_blocks.insert(
             len(group_blocks) - 1,
             ft.Text(group_name, size=FONT_SM, weight=ft.FontWeight.W_600, color=muted),
+        )
+    if not group_blocks:
+        group_blocks.append(
+            empty_state_view(
+                icon=ft.Icons.SEARCH_OFF_ROUNDED,
+                title="No matching tools",
+                subtitle="Try a different word — convert, trim, loudness, stream…",
+                is_dark=is_dark,
+            )
         )
 
     recent_items = app_state.history[:3] if app_state.history else []
@@ -239,6 +254,13 @@ def HomeScreen() -> ft.Control:
         scroll=ft.ScrollMode.AUTO,
         controls=[
             _hero(),
+            ft.TextField(
+                value=query,
+                hint_text="Search tools — convert, trim, loudness, stream…",
+                prefix_icon=ft.Icons.SEARCH_ROUNDED,
+                dense=True,
+                on_change=lambda e: set_query(e.control.value or ""),
+            ),
             section_header("Tools", "Grouped by what you want to do", is_dark=is_dark),
             *group_blocks,
             BannerAdView(slot="home-recent"),

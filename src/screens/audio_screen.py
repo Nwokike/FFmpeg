@@ -19,11 +19,13 @@ from core.constants import (
     STUDIO_RATES,
 )
 from core.engine_probe import can_encode_format
+from core.notify import ERROR, show_snack
 from core.state import Job, use_app_state
 from core.storage_paths import get_temp_dir, unique_temp_name
 from core.styles import card_container, section_header
 from core.theme import TEXT_MUTED_DARK, TEXT_MUTED_LIGHT, is_dark_mode
 from core.tokens import FONT_SM, FONT_XS, RADIUS_LG, SPACE_MD, SPACE_SM
+from services.command_parser.primitives import _split_chain
 from state.controller_ctx import use_controller
 
 try:
@@ -66,6 +68,7 @@ def AudioScreen() -> ft.Control:
     gain_db, set_gain_db = ft.use_state(0.0)
     fade_in_s, set_fade_in_s = ft.use_state(0.0)
     fade_out_s, set_fade_out_s = ft.use_state(0.0)
+    custom_chain, set_custom_chain = ft.use_state("")
     muxer_rows, set_muxer_rows = ft.use_state([])
     # Touched encoder settings for the derived encoder (ref: mutated in place
     # by the panel, read once at Start — no re-render per keystroke).
@@ -252,6 +255,16 @@ def AudioScreen() -> ft.Control:
         if not media_path or busy or not audio_ok:
             return
 
+        audio_nodes = None
+        if custom_chain.strip():
+            from services.command_parser import CommandError
+
+            try:
+                audio_nodes = _split_chain(custom_chain.strip(), "-af")
+            except CommandError as exc:
+                show_snack(page, str(exc), bgcolor=ERROR)
+                return
+
         stem = Path(media_path).stem
         out_name = unique_temp_name(f"{stem}_mastered", chosen_audio_format)
         out_path = str(get_temp_dir() / out_name)
@@ -273,6 +286,7 @@ def AudioScreen() -> ft.Control:
                 "gain_db": float(gain_db or 0.0),
                 "fade_in_s": float(fade_in_s or 0.0),
                 "fade_out_s": float(fade_out_s or 0.0),
+                **({"audio_filter": audio_nodes} if audio_nodes else {}),
                 **({"encoder_options": encoder_opts} if encoder_opts else {}),
                 **({"container_options": muxer_opts} if muxer_opts else {}),
             },
@@ -502,6 +516,20 @@ def AudioScreen() -> ft.Control:
                 ]
                 if not lossless_audio
                 else []
+            ),
+            # Full surface: custom audio filter chain (any filter in this build).
+            section_header(
+                "Custom audio filter chain (all filters)",
+                "Comma-separated ffmpeg syntax, appended after loudness/gain/fades",
+                is_dark=is_dark,
+            ),
+            ft.TextField(
+                value=custom_chain,
+                hint_text="loudnorm=I=-16,aresample=48000",
+                dense=True,
+                text_size=FONT_SM,
+                text_style=ft.TextStyle(font_family="monospace"),
+                on_change=lambda e: set_custom_chain(e.control.value or ""),
             ),
             # Action button
             ft.FilledButton(

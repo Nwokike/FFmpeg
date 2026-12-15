@@ -35,6 +35,7 @@ from core.tokens import (
     SPACE_SM,
 )
 from core.versions import ffmpeg_version, pyav_major
+from plugins.runtime import get_harness
 from screens.license_view import licenses_view
 from state.controller_ctx import use_controller
 from state.service_ctx import use_services
@@ -51,6 +52,13 @@ def SettingsScreen() -> ft.Control:
     app_state = use_app_state()
     is_dark = is_dark_mode(page, app_state)
     muted = TEXT_MUTED_DARK if is_dark else TEXT_MUTED_LIGHT
+
+    harness = get_harness()
+    registry = harness.registry
+    plugin_summary = " · ".join(f"{m.name} {m.version}" for m in registry.manifests()) or "none"
+    user_preset_count = len(registry.presets(user_only=True))
+    tool_count = len(registry.tools())
+    command_count = len(registry.commands())
 
     cache_size, set_cache_size = ft.use_state(get_cache_size_bytes())
     hls_cap_text, set_hls_cap_text = ft.use_state(
@@ -517,6 +525,36 @@ def SettingsScreen() -> ft.Control:
                         "System settings",
                         on_click=lambda _: page.run_task(_open_notification_settings),
                     ),
+                ),
+                padding=SPACE_MD,
+                border_radius=RADIUS_MD,
+                is_dark=is_dark,
+            ),
+            # Plugin harness: bundled contributions + data-only user presets.
+            section_header(
+                "Extensions & Presets", "Plugin harness (data-only user presets)", is_dark=is_dark
+            ),
+            card_container(
+                content=ft.Column(
+                    controls=[
+                        ft.ListTile(
+                            leading=ft.Icon(ft.Icons.EXTENSION_ROUNDED, color=PRIMARY),
+                            title=ft.Text("Loaded plugins", weight=ft.FontWeight.W_600),
+                            subtitle=ft.Text(plugin_summary, color=muted),
+                        ),
+                        ft.Divider(height=1),
+                        ft.ListTile(
+                            leading=ft.Icon(ft.Icons.BOOKMARKS_OUTLINED, color=ACCENT_BLUE),
+                            title=ft.Text("Catalog & presets", weight=ft.FontWeight.W_600),
+                            subtitle=ft.Text(
+                                f"{tool_count} tools · {command_count} commands · "
+                                f"{user_preset_count} user preset(s) · "
+                                "presets live in app-data/presets/*.json",
+                                color=muted,
+                            ),
+                        ),
+                    ],
+                    spacing=0,
                 ),
                 padding=SPACE_MD,
                 border_radius=RADIUS_MD,
