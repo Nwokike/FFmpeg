@@ -305,14 +305,14 @@ jobs:
           # Upstream download flakes (mobile-forge fetches, Gradle plugin
           # ETag/temp state, CDN truncation) can kill one build per run —
           # proot-distro-flet's answer: a clean retry, three attempts.
-          for attempt in 1 2 3; do
+          for attempt in 1 2 3 4; do
             echo "== flet build apk — attempt $attempt"
             if uv run flet build apk --python-version 3.14 --yes --project ffmpeg --product "FFmpeg AV" --org ng.kiri --company "Kiri Research Labs" --build-version ${{ env.BUILD_VERSION }} --build-number ${{ env.BUILD_NUMBER }} --split-per-abi -v; then
               exit 0
             fi
             echo "== attempt $attempt failed — cleaning and retrying"
             uv run flet clean || true
-            sleep 15
+            sleep $((attempt * 30))
           done
           exit 1
       - name: Size report
@@ -364,14 +364,14 @@ jobs:
           FLET_ANDROID_SIGNING_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           # Same clean-retry contract as the APK job.
-          for attempt in 1 2 3; do
+          for attempt in 1 2 3 4; do
             echo "== flet build aab — attempt $attempt"
             if uv run flet build aab --python-version 3.14 --yes --project ffmpeg --product "FFmpeg AV" --org ng.kiri --company "Kiri Research Labs" --build-version ${{ env.BUILD_VERSION }} --build-number ${{ env.BUILD_NUMBER }} -v; then
               exit 0
             fi
             echo "== attempt $attempt failed — cleaning and retrying"
             uv run flet clean || true
-            sleep 15
+            sleep $((attempt * 30))
           done
           exit 1
       - name: Size report
