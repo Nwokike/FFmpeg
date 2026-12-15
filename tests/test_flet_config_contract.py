@@ -29,6 +29,7 @@ def test_android_config_has_no_silently_ignored_keys():
     android = _flet()["android"]
     assert "min_sdk_version" not in android
     assert "manifest_application" not in android
+    assert android["legacy_packaging"] is True
     assert android["split_per_abi"] is True
     assert android["extract_packages"] == ["av"]
     # The wrap pipeline (scripts/build_ffmpeg_android.sh + mobile-forge)

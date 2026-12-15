@@ -36,6 +36,7 @@ _NATIVE_LICENSES = {
     "libfribidi": "LGPL-2.1-or-later",
     "mbedtls (TLS)": "Apache-2.0 / GPL-2.0-or-later",
     "Roboto (subtitle burn-in font)": "Apache-2.0",
+    "Outfit (UI font)": "OFL-1.1",
 }
 
 _PY_DISTS = (
@@ -71,6 +72,7 @@ _TEXT_FILES = (
     ("Apache-2.0.txt", "Apache-2.0"),
     ("MPL-2.0.txt", "MPL-2.0"),
     ("PSF-2.0.txt", "PSF-2.0"),
+    ("OFL.txt", "OFL-1.1"),
 )
 
 
