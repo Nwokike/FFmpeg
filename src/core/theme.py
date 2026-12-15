@@ -46,6 +46,8 @@ BORDER_DARK = "#272C35"
 BORDER_LIGHT = "#E5E7EB"
 SURFACE_LIGHT = "#FFFFFF"
 ON_ACCENT = "#FFFFFF"
+FONT_FAMILY = "Outfit"
+FONT_FILES = {"Outfit": "fonts/Outfit-Variable.ttf"}
 
 
 class AppTheme:
@@ -58,6 +60,7 @@ class AppTheme:
         return ft.Theme(
             color_scheme_seed=PRIMARY,
             use_material3=True,
+            font_family=FONT_FAMILY,
             color_scheme=ft.ColorScheme(
                 primary=PRIMARY,
                 on_primary="#FFFFFF",
@@ -100,6 +103,7 @@ class AppTheme:
         return ft.Theme(
             color_scheme_seed=PRIMARY,
             use_material3=True,
+            font_family=FONT_FAMILY,
             color_scheme=ft.ColorScheme(
                 primary="#7BC477",
                 on_primary="#0B210C",

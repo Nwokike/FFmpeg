@@ -24,7 +24,7 @@ from core.logger_handler import MemoryLogHandler
 from core.notify import ERROR, SUCCESS, show_snack
 from core.state import AppStateCtx, Job, state
 from core.storage_paths import format_bytes, prune_temp_outputs_keep
-from core.theme import AppTheme
+from core.theme import FONT_FILES, AppTheme
 from services.ad_service import AdService
 from services.engine_service import (
     EngineCapabilityError,
@@ -283,6 +283,8 @@ async def main(page: ft.Page) -> None:
     page.window.min_height = 640
     page.theme = AppTheme.get_light_theme()
     page.dark_theme = AppTheme.get_dark_theme()
+    with contextlib.suppress(Exception):
+        page.fonts = dict(FONT_FILES)
     page.padding = 0
 
     # Instantiate core services
