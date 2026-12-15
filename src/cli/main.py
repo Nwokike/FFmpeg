@@ -367,6 +367,28 @@ def cmd_capabilities(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def cmd_presets(args: argparse.Namespace) -> int:
+    from plugins.runtime import get_harness
+
+    presets = get_harness().registry.presets()
+    if args.json:
+        print(
+            _dump_json(
+                {
+                    "ok": True,
+                    "presets": [preset.to_dict() for preset in presets],
+                }
+            )
+        )
+    elif not presets:
+        print("no presets loaded (add JSON files under app-data/presets/)")
+    else:
+        for preset in presets:
+            kind = "user" if preset.user else "built-in"
+            print(f"{preset.id}\t{preset.tool}\t{preset.title} ({kind})")
+    return EXIT_OK
+
+
 def build_parser() -> argparse.ArgumentParser:
     from core.constants import APP_VERSION
 
@@ -421,6 +443,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_cap.add_argument("--codec", help="codec name (for options)")
     p_cap.add_argument("--json", action="store_true", help="emit JSON")
     p_cap.set_defaults(handler=cmd_capabilities)
+
+    p_presets = sub.add_parser("presets", help="list plugin-harness presets (built-in + user JSON)")
+    p_presets.add_argument("--json", action="store_true", help="emit JSON")
+    p_presets.set_defaults(handler=cmd_presets)
     return parser
 
 

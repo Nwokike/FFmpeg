@@ -107,3 +107,26 @@ def test_run_audio_only_command_end_to_end(synthetic_media, tmp_path, capsys):
     assert Path(payload["output_path"]) == out
     assert out.is_file() and out.stat().st_size > 0
     assert payload["output_size_bytes"] > 0
+
+
+def test_presets_command_lists_plugin_presets(tmp_path, monkeypatch, capsys):
+    from plugins import runtime
+
+    presets_dir = tmp_path / "presets"
+    presets_dir.mkdir()
+    (presets_dir / "p.json").write_text(
+        json.dumps(
+            {"id": "small", "title": "Small", "tool": "compress", "params": {"target_size_mb": 8}}
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(runtime, "_preset_dir", lambda: presets_dir)
+    runtime.reset_harness()
+    try:
+        assert main(["presets", "--json"]) == 0
+        payload = _parse_out(capsys)
+        assert payload["ok"] is True
+        ids = [item["id"] for item in payload["presets"]]
+        assert "small" in ids
+    finally:
+        runtime.reset_harness()
