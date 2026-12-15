@@ -35,7 +35,7 @@ jobs:
       BUILD_VERSION: ${{ steps.resolve.outputs.BUILD_VERSION }}
       BUILD_NUMBER: ${{ steps.resolve.outputs.BUILD_NUMBER }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Resolve BUILD_VERSION
         id: resolve
         run: |
@@ -62,8 +62,8 @@ jobs:
       BUILD_VERSION: ${{ needs.resolve-version.outputs.BUILD_VERSION }}
       BUILD_NUMBER: ${{ needs.resolve-version.outputs.BUILD_NUMBER }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.0.1
       - uses: actions/setup-python@v5
         with:
           python-version: '3.14'
@@ -172,7 +172,7 @@ jobs:
       IS_PRERELEASE: ${{ steps.tag_info.outputs.IS_PRERELEASE }}
       MAKE_LATEST: ${{ steps.tag_info.outputs.MAKE_LATEST }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Generate Release Tag & Name
         id: tag_info
         run: |
@@ -198,7 +198,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Create GitHub Release Placeholder
         if: github.event_name != 'pull_request'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ steps.tag_info.outputs.TAG_NAME }}
           name: ${{ steps.tag_info.outputs.RELEASE_NAME }}
@@ -207,7 +207,7 @@ jobs:
           body: |
             Automated multi-platform build generated from commit `${{ github.sha }}`.
 
-            *On-device media studio powered by FFmpeg 8 via PyAV.*
+            *On-device media studio powered by FFmpeg 9.0.2 via PyAV.*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -217,8 +217,8 @@ jobs:
     needs: [quality]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.0.1
       - uses: actions/setup-python@v5
         with:
           python-version: '3.14'
@@ -274,12 +274,12 @@ jobs:
       BUILD_VERSION: ${{ needs.resolve-version.outputs.BUILD_VERSION }}
       BUILD_NUMBER: ${{ needs.resolve-version.outputs.BUILD_NUMBER }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.0.1
       - uses: actions/setup-python@v5
         with:
           python-version: '3.14'
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 17
@@ -318,7 +318,7 @@ jobs:
         run: ls -lh build/apk/*.apk
       - name: Upload directly to GitHub Release
         if: github.event_name != 'pull_request'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ needs.prepare-release.outputs.TAG_NAME }}
           files: build/apk/*.apk
@@ -333,12 +333,12 @@ jobs:
       BUILD_VERSION: ${{ needs.resolve-version.outputs.BUILD_VERSION }}
       BUILD_NUMBER: ${{ needs.resolve-version.outputs.BUILD_NUMBER }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.0.1
       - uses: actions/setup-python@v5
         with:
           python-version: '3.14'
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 17
@@ -377,7 +377,7 @@ jobs:
         run: ls -lh build/aab/*.aab
       - name: Upload directly to GitHub Release
         if: github.event_name != 'pull_request'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ needs.prepare-release.outputs.TAG_NAME }}
           files: |
@@ -394,8 +394,8 @@ jobs:
       BUILD_VERSION: ${{ needs.resolve-version.outputs.BUILD_VERSION }}
       BUILD_NUMBER: ${{ needs.resolve-version.outputs.BUILD_NUMBER }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.0.1
       - uses: actions/setup-python@v5
         with:
           python-version: '3.14'
@@ -450,7 +450,7 @@ jobs:
 
       - name: Upload directly to GitHub Release
         if: github.event_name != 'pull_request'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ needs.prepare-release.outputs.TAG_NAME }}
           files: build/installer/FFmpeg_AV.exe
@@ -465,8 +465,8 @@ jobs:
       BUILD_VERSION: ${{ needs.resolve-version.outputs.BUILD_VERSION }}
       BUILD_NUMBER: ${{ needs.resolve-version.outputs.BUILD_NUMBER }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.0.1
       - uses: actions/setup-python@v5
         with:
           python-version: '3.14'
@@ -500,7 +500,7 @@ jobs:
           Version=1.0
           Name=FFmpeg AV
           GenericName=On-Device Media Toolkit
-          Comment=Transcode, compress, cut, extract and filter any media on-device — powered by FFmpeg 8 via PyAV
+          Comment=Transcode, compress, cut, extract and filter any media on-device — powered by FFmpeg 9.0.2 via PyAV
           Exec=/usr/bin/ffmpeg
           Icon=ffmpeg
           Terminal=false
@@ -519,7 +519,7 @@ jobs:
             <metadata_license>MIT</metadata_license>
             <project_license>MIT</project_license>
             <name>FFmpeg AV</name>
-            <summary>On-device media toolkit — transcode, compress, cut and extract any media with FFmpeg 8</summary>
+            <summary>On-device media toolkit — transcode, compress, cut and extract any media with FFmpeg 9.0.2</summary>
             <description>
               <p>FFmpeg AV is an on-device media studio powered by FFmpeg via PyAV:</p>
               <ul>
@@ -538,7 +538,7 @@ jobs:
           # Build rich .deb using fpm
           fpm -s dir -t deb -n ffmpeg -v ${{ env.BUILD_VERSION }} --iteration ${{ env.BUILD_NUMBER }} \
               --architecture amd64 \
-              --description "On-device media toolkit — transcode, compress, cut and extract any media with FFmpeg 8." \
+              --description "On-device media toolkit — transcode, compress, cut and extract any media with FFmpeg 9.0.2." \
               --maintainer "Kiri Research Labs <support@kiri.ng>" \
               --url "https://kiri.ng" \
               --category "video" \
@@ -548,7 +548,7 @@ jobs:
           # Build rich .rpm using fpm
           fpm -s dir -t rpm -n ffmpeg -v ${{ env.BUILD_VERSION }} --iteration ${{ env.BUILD_NUMBER }} \
               --architecture x86_64 \
-              --description "On-device media toolkit — transcode, compress, cut and extract any media with FFmpeg 8." \
+              --description "On-device media toolkit — transcode, compress, cut and extract any media with FFmpeg 9.0.2." \
               --maintainer "Kiri Research Labs <support@kiri.ng>" \
               --url "https://kiri.ng" \
               --category "Utility" \
@@ -557,7 +557,7 @@ jobs:
 
       - name: Upload directly to GitHub Release
         if: github.event_name != 'pull_request'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ needs.prepare-release.outputs.TAG_NAME }}
           files: build/dist/*

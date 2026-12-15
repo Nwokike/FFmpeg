@@ -17,7 +17,7 @@
   <a href="https://github.com/Nwokike/FFmpeg/releases/latest"><img src="https://img.shields.io/badge/Download-APK-orange?style=for-the-badge&logo=android&logoColor=white" alt="Download APK" /></a>
   <a href="https://github.com/Nwokike/FFmpeg/releases/latest"><img src="https://img.shields.io/badge/Download_Windows-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows" /></a>
   <a href="https://github.com/Nwokike/FFmpeg/releases/latest"><img src="https://img.shields.io/badge/Download_Linux-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux" /></a>
-  <img src="https://img.shields.io/badge/Built%20with-Flet%201.1.2-00B0FF?style=for-the-badge&logo=flutter&logoColor=white" alt="Flet" />
+  <img src="https://img.shields.io/badge/Built%20with-Flet%201.1.4-00B0FF?style=for-the-badge&logo=flutter&logoColor=white" alt="Flet" />
   <img src="https://img.shields.io/badge/Python-3.14-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python" />
 </p>
 
@@ -142,7 +142,11 @@
 
 ## Features
 
-- **Measured Capability Engine** — Codecs, containers, filters, and formats are probed directly from the installed engine. The app only offers what your device can actually run.
+- **Measured Capability Engine** — Codecs, containers, filters, formats, decoder options, dispositions, side-data types, errors and log levels are probed directly from the installed `av` wheel. The app only offers what your device can actually run.
+- **Schema Browser** — Engine Info exposes every encoder/decoder option schema, filter catalog, format, bitstream filter, disposition, side-data type, error class and log level measured from the wheel.
+- **Custom Filter Chains** — Any filter this build ships can be chained in real ffmpeg syntax from the Filters and Audio screens; unknown filters are refused before a job starts.
+- **Professional CLI** — `ffmpeg-av plan|run|probe|capabilities|presets` shares the same parser, schema and in-process engine as the GUI (`python -m cli` from a source checkout).
+- **Plugin Harness & Presets** — Tools, commands, panels and actions are registry contributions; user presets/macros are data-only JSON files under app data.
 - **Convert & Transcode** — Switch containers, adjust CRF quality, and downscale resolution with available hardware or software encoders.
 - **Lossless Cut & Trim** — Keyframe-snapped stream-copy cuts without re-encoding, or frame-accurate re-encode with keyframe markers.
 - **Smart Joiner** — Merge multiple audio or video clips with lossless stream-copy or crossfade transitions.
@@ -161,8 +165,10 @@
 
 | Layer | Technology | Purpose |
 | :--- | :--- | :--- |
-| **Frontend** | Flet 1.1 (Flutter engine) | Cross-platform Material 3 interface |
-| **Media Engine** | `av` (PyAV via FFmpeg) | Demuxing, decoding, encoding, filtering, and stream copying |
+| **Frontend** | Flet 1.1.4 (Flutter engine) | Cross-platform Material 3 interface |
+| **Media Engine** | `av` 19.0.2 (PyAV via FFmpeg 9.0.2) | Demuxing, decoding, encoding, filtering, and stream copying |
+| **CLI / Console** | `src/cli` + Terminal | Same parser/engine path as the UI; JSON/JSONL output |
+| **Extensions** | Plugin harness (`src/plugins`) | Tool/screen/panel/command/preset registry + data-only user presets |
 | **Playback** | `flet-video` + `flet-audio` | Live hardware-accelerated preview of inputs and outputs |
 | **Capture** | `flet-camera` + `flet-audio-recorder` | In-app photo, video, and microphone recording |
 | **Storage** | Flet tiered storage | Isolated data, cache, and temp directory management |
