@@ -75,6 +75,8 @@ jobs:
         run: uv run --frozen ruff format --check .
       - name: Tests (offline only)
         run: uv run --frozen pytest -m "not live" -q
+      - name: Validate the engine manifest (single build contract)
+        run: uv run --frozen python scripts/engine_manifest.py --validate --hash
       - name: Release identity consistency
         run: |
           uv run --frozen python - <<'PY'
@@ -229,8 +231,8 @@ jobs:
         with:
           path: .wrap-work/ffmpeg-android-maker/build/ffmpeg
           # Re-tagging the same pin set reuses the 15-minute compile; any
-          # wrap_pins change (codec set, FFmpeg/FAM version) invalidates it.
-          key: ffmpeg-prefix-${{ hashFiles('scripts/wrap_pins.py') }}
+          # pin-set or manifest change invalidates it.
+          key: ffmpeg-prefix-${{ hashFiles('scripts/wrap_pins.py', 'packaging/engine_manifest.json') }}
       - name: Build FFmpeg 9.0.2 Android libraries
         run: scripts/build_ffmpeg_android.sh
       - name: Package flet-libffmpeg wheels
